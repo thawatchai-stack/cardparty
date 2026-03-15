@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CardOhana - ปาร์ตี้ออนไลน์ (v2.9 Fix & Room ID)</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --p: #f39c12; --s: #e74c3c; --d: #0f0c29; --glass: rgba(255, 255, 255, 0.1); }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Kanit', sans-serif; }
+        body { background: linear-gradient(135deg, #0f0c29, #1a1a2e); color: #fff; min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+        .status-bar { background: rgba(0,0,0,0.95); padding: 10px; display: flex; justify-content: center; align-items: center; gap: 15px; position: fixed; top:0; left:0; right:0; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.5); font-size: 0.75rem; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+        .dot-green { background: #2ecc71; box-shadow: 0 0 10px #2ecc71; }
+        .dot-red { background: #e74c3c; box-shadow: 0 0 10px #e74c3c; }
+        #lobby { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px; text-align: center; }
+        .logo { font-size: 3.5rem; font-family: 'Outfit'; background: linear-gradient(45deg, #f39c12, #f1c40f); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: bold; }
+        .glass { background: var(--glass); backdrop-filter: blur(15px); border-radius: 25px; padding: 30px; width: 100%; max-width: 400px; border: 1px solid rgba(255,255,255,0.15); box-shadow: 0 15px 35px rgba(0,0,0,0.3); }
+        input { width: 100%; padding: 14px; margin: 8px 0; border-radius: 12px; border: none; background: rgba(0,0,0,0.4); color: #fff; text-align: center; font-size: 1rem; border: 1px solid rgba(255,255,255,0.1); outline: none; }
+        .btn { width: 100%; padding: 14px; background: var(--p); color: #000; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; font-size: 1rem; transition: 0.2s; box-shadow: 0 5px 15px rgba(243, 156, 18, 0.3); }
+        .btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        .btn-outline { background: transparent; border: 1px solid var(--p); color: var(--p); margin-top: 10px; }
+        #game { display: none; padding-top: 70px; width: 100%; max-width: 1300px; margin: 0 auto; flex-direction: row; min-height: 100vh; }
+        .sidebar { width: 280px; background: rgba(255,255,255,0.05); padding: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); margin: 15px; height: fit-content; }
+        .special-panel { width: 300px; background: rgba(0,0,0,0.3); padding: 18px; border-radius: 20px; border: 1px solid var(--p); margin: 15px; height: fit-content; }
+        .main-board { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 20px; padding: 20px; margin-top: 10px; }
+        .card-view { width: 150px; height: 220px; background: #fff; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 5.5rem; color: #333; font-weight: 800; box-shadow: 0 15px 50px rgba(0,0,0,0.5); cursor: pointer; transition: 0.3s; }
+        .card-view.back { background: #121212; color: var(--p); border: 6px solid var(--p); }
+        .rule-card { background: rgba(0,0,0,0.7); padding: 25px; border-radius: 20px; border-left: 6px solid var(--p); max-width: 500px; text-align: center; backdrop-filter: blur(5px); }
+        .room-tag { background: rgba(255,255,255,0.1); padding: 5px 15px; border-radius: 10px; font-size: 0.8rem; color: var(--p); border: 1px solid rgba(243, 156, 18, 0.3); margin-bottom: 15px; display: inline-block; }
+        .p-item { display: flex; align-items: center; gap: 10px; padding: 8px; background: rgba(255,255,255,0.03); border-radius: 10px; margin-bottom: 6px; font-size: 0.85rem; border: 1px solid transparent; }
+        .p-item.active { background: rgba(243, 156, 18, 0.15); border: 1px solid var(--p); }
+        .avatar { width: 28px; height: 28px; background: var(--p); border-radius: 50%; color: #000; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem; }
+        .modal-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 2000; display: none; align-items: center; justify-content: center; }
+        .modal-content { max-height: 85vh; overflow-y: auto; padding: 30px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.2); width: 95%; max-width: 450px; }
+        @media (max-width: 1100px) { #game { flex-direction: column; align-items: center; } .sidebar, .special-panel { width: 95%; max-width: 500px; margin: 10px; } .special-panel { order: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; } .main-board { order: 2; margin-top: 0; padding-bottom: 60px; } .sidebar { order: 3; } .card-view { width: 130px; height: 180px; font-size: 4rem; } }
+    </style>
+</head>
+<body>
+    <div class="status-bar">
+        <div id="p-dot" class="dot dot-red"></div>
+        <span id="p-msg">รอเชื่อมต่อ...</span>
+        <div style="background: rgba(231, 76, 60, 0.15); padding: 4px 12px; border-radius: 15px; border: 1px solid var(--s); color: var(--s); font-weight: bold; font-size: 0.65rem;">⚠️ ห้ามชี้ / ตบ / คลายมือ</div>
+    </div>
+
+    <div id="lobby">
+        <h1 class="logo">CardOhana</h1>
+        <div class="glass">
+            <h3 style="margin-bottom:15px; color:var(--p)">Private Server Ready</h3>
+            <input type="text" id="nameIn" placeholder="ชื่อเล่นของคุณ" maxlength="12">
+            <input type="text" id="roomIn" placeholder="รหัสห้อง" style="text-transform:uppercase">
+            <button class="btn" onclick="enterGame()">เข้าปาร์ตี้ออนไลน์</button>
+            <button class="btn btn-outline" onclick="toggleGuide(true)">📜 กติกาการเล่น</button>
+        </div>
+    </div>
+
+    <div id="game">
+        <div class="sidebar">
+            <div class="room-tag">📍 ห้อง: <span id="display-room">---</span></div>
+            <h4 style="border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:10px; margin-bottom:12px">ผู้เข้าร่วม (<span id="pcnt">0</span>)</h4>
+            <div id="plist"></div>
+            <button class="btn" onclick="requestReset()" style="margin-top:20px; font-size:0.85rem; padding: 10px;">ล้างสำรับใหม่</button>
+        </div>
+        <div class="main-board">
+            <h3 id="turn-txt" style="color:var(--p); text-align:center">รอกดเริ่ม...</h3>
+            <div id="deck-btn" class="card-view back" onclick="draw()">CO</div>
+            <div id="rule-area" class="rule-card" style="display:none">
+                <h1 id="rt" style="color:var(--p)"></h1>
+                <div id="rd" style="font-size:1.1rem; margin-top:8px"></div>
+            </div>
+        </div>
+        <div class="special-panel">
+            <h4 style="border-bottom:1px solid var(--p); padding-bottom:10px; text-align:center; color:var(--p); margin-bottom:10px; grid-column: span 3;">คุมกฎ</h4>
+            <div style="text-align: center;"><div style="font-size:0.65rem; color:var(--p)">JACK</div><div id="holder-J" style="font-size:0.9rem; min-height:30px">ว่าง</div></div>
+            <div style="text-align: center;"><div style="font-size:0.65rem; color:var(--p)">QUEEN</div><div id="holder-Q" style="font-size:0.9rem; min-height:30px">ว่าง</div></div>
+            <div style="text-align: center;"><div style="font-size:0.65rem; color:var(--p)">KING</div><div id="holder-K" style="font-size:0.9rem; min-height:30px">ว่าง</div></div>
+        </div>
+    </div>
+
+    <div id="guide-modal" class="modal-overlay" onclick="toggleGuide(false)">
+        <div class="modal-content glass" onclick="event.stopPropagation()">
+            <h2 style="color:var(--p); margin-bottom:15px">📜 วิธีการเล่น</h2>
+            <p style="font-size:0.8rem; margin-bottom:15px; color:#aaa">1. ห้ามชี้เพื่อน 2. ห้ามตบมือ 3. ห้ามคลายมือ</p>
+            <p style="font-size:0.85rem; line-height:1.6">จั่วไพ่สลับกันไปตามคิว ทำตามกฎที่ปรากฏบนหน้าจอ ใครทำพลาดหรือช้าที่สุดต้องรับบทลงโทษ!</p>
+            <button class="btn" style="margin-top:20px" onclick="toggleGuide(false)">ปิด</button>
+        </div>
+    </div>
+
+    <div id="vote-modal" class="modal-overlay">
+        <div class="modal-content glass" style="text-align:center">
+            <h2 style="color:var(--p)">🔄 เริ่มใหม่?</h2>
+            <p style="margin:10px 0; font-size:0.85rem">ทุกคนต้องกดยืนยัน</p>
+            <div id="vote-prog" style="display:flex; justify-content:center; gap:8px; margin:15px 0"></div>
+            <button id="vote-btn" class="btn" onclick="castVote()">OK</button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAhP7CkiIx6r1_0PhjLjX9-uintxVVqaBc",
+            authDomain: "dwec-cf845.firebaseapp.com",
+            projectId: "dwec-cf845",
+            storageBucket: "dwec-cf845.firebasestorage.app",
+            messagingSenderId: "557471398736",
+            appId: "1:557471398736:web:5acd603ba0e6369b378a55",
+            databaseURL: "https://dwec-cf845-default-rtdb.asia-southeast1.firebasedatabase.app/"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let mid = "p_" + Math.random().toString(36).substr(2, 7), mName = "", rID = "";
+        let gState = { players:{}, turn:0, last:null, isResetting:false, votes:{}, holders:{J:'',Q:'',K:''} };
+        const miniGames = ["💃 เต้นท่า 'ไร้กระดูก'!", "🚶 เดินนางแบบ 'ตลาดนัด'!", "📸 โพสต์ 'นางงามตกรอบ'!", "🦒 ท่า 'ยีราฟตกใจ'!", "🎭 เต้น 'เรียกแขก' โอเวอร์!"];
+        const cardSet = { 'A':['โดนคนเดียว','รับไปเลยคนเดียว!'],'2':['หาบัดดี้ 1','หาซวย 1 คน'],'3':['หาบัดดี้ 2','หาซวย 2 คน'],'4':['ซ้ายโดน','คนซ้ายดจัดไป'],'5':['ทุกคน! (ชน!)','ยกทั้งวง!'],'6':['ขวาโดน','คนขวาจัดไป'],'7':['ดวลปอด','ลากเสียงให้ยาวที่สุด ใครสั้นสุดโดน'],'8':['Relax','พักยกได้'],'9':['มินิเกมสายฮา','(สุ่มจากระบบ)'],'10':['เลอะแป้ง','โปะหน้าคนจั่ว'],'J':['จับหน้า!','ผู้คุมจับหน้า! ใครช้าสุดโดน'],'Q':['แหม่มไม่คบ','ห้ามใครคุยด้วย!'],'K':['ตั้งกฎ K','ทำตามกฎและตั้งกฎใหม่'] };
+
+        db.ref(".info/connected").on("value", s => {
+            const d = document.getElementById('p-dot'), m = document.getElementById('p-msg');
+            if(s.val()){ d.className="dot dot-green"; m.innerText="ออนไลน์"; } else { d.className="dot dot-red"; m.innerText="ขาดเชื่อมต่อ"; }
+        });
+
+        function toggleGuide(show) { document.getElementById('guide-modal').style.display = show ? 'flex' : 'none'; }
+
+        function enterGame() {
+            mName = document.getElementById('nameIn').value.trim();
+            rID = document.getElementById('roomIn').value.trim().toUpperCase();
+            if(!mName || !rID) return alert("กรุณากรอกชื่อและรหัสห้อง");
+
+            const rr = db.ref('rooms/'+rID);
+            // ปิด Listener เก่าๆ ทั้งหมดก่อนเพื่อป้องกันรายชื่อซ้ำ
+            rr.off(); 
+
+            rr.once('value').then(snap => {
+                const data = snap.val();
+                const players = data ? (data.players || {}) : {};
+                const pKeys = Object.keys(players);
+                
+                if (data && data.turn > 0 && pKeys.length > 0) return alert("ห้องนี้กำลังเริ่มเล่นไปแล้ว ไม่สามารถเข้าร่วมได้");
+                
+                if (pKeys.length === 0) {
+                    const ks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+                    let d = []; ks.forEach(k => d.push(k,k,k,k));
+                    for(let i=d.length-1; i>0; i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+                    rr.set({ deck:d, turn:0, last:null, isResetting:false, votes:{}, holders:{J:'',Q:'',K:''} });
+                }
+
+                for(let id in players) { if(players[id].name === mName) return alert("ชื่อนี้ถูกใช้ไปแล้ว โปรดใช้ชื่ออื่น"); }
+
+                document.getElementById('display-room').innerText = rID;
+                document.getElementById('lobby').style.display='none';
+                document.getElementById('game').style.display='flex';
+                
+                rr.child('players/'+mid).set({ name: mName });
+                rr.child('players/'+mid).onDisconnect().remove();
+                
+                // เริ่มดักฟังข้อมูลใหม่แบบสะอาดๆ
+                rr.on('value', snap => {
+                    if(snap.exists()){
+                        // ตรวจเช็คข้อมูลดิบจาก Firebase เพื่อป้องกัน Duplication จาก Cache
+                        gState = snap.val();
+                        sync();
+                    }
+                });
+            });
+        }
+
+        function requestReset() { db.ref(`rooms/${rID}`).update({ isResetting: true, votes: {} }); }
+        function castVote() { db.ref(`rooms/${rID}/votes/${mid}`).set(true); document.getElementById('vote-btn').disabled = true; }
+
+        function draw() {
+            const ids = Object.keys(gState.players || {}).sort();
+            const tid = ids[gState.turn % ids.length];
+            if(tid !== mid) return;
+            if(!gState.deck || gState.deck.length === 0) return requestReset();
+            let d=[...gState.deck], c=d.pop();
+            let up = { deck:d, last:c, turn:gState.turn+1 };
+            if(['J','Q','K'].includes(c)) up[`holders/${c}`] = mName;
+            db.ref('rooms/'+rID).update(up);
+        }
+
+        function sync() {
+            if (!gState.players) return;
+            const ids = Object.keys(gState.players).sort();
+            document.getElementById('pcnt').innerText = ids.length;
+            
+            const idx = gState.turn % ids.length;
+            const tid = ids[idx];
+            
+            const list = document.getElementById('plist');
+            list.innerHTML = ""; // ล้างหน้าจอทุกครั้งที่มีการเปลี่ยนข้อมูล
+
+            // วนลูปสร้างรายชื่อใหม่จากไอดีที่ดึงมาจริง
+            ids.forEach((id) => {
+                const p = gState.players[id];
+                if(p) {
+                    const item = document.createElement('div');
+                    item.className = "p-item" + (id === tid ? " active" : "");
+                    item.innerHTML = `<div class="avatar">${p.name[0].toUpperCase()}</div><div style="flex:1">${p.name} ${id===mid?'(คุณ)':''}</div>`;
+                    list.appendChild(item);
+                }
+            });
+
+            ['J','Q','K'].forEach(c => { document.getElementById('holder-'+c).innerText = (gState.holders?.[c] || "ว่าง"); });
+            
+            const modal = document.getElementById('vote-modal');
+            if(gState.isResetting) {
+                modal.style.display='flex'; 
+                const vCount = Object.keys(gState.votes||{}).length, total = ids.length;
+                const vProg = document.getElementById('vote-prog'); vProg.innerHTML = "";
+                for(let i=0; i<total; i++) vProg.innerHTML += `<div style="width:10px; height:10px; border-radius:50%; background:${i < vCount ? 'var(--p)' : '#333'}"></div>`;
+                if(vCount >= total && ids[0] === mid) {
+                    const ks=['A','2','3','4','5','6','7','8','9','10','J','Q','K']; let d=[]; ks.forEach(k=>d.push(k,k,k,k));
+                    for(let i=d.length-1; i>0; i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+                    db.ref('rooms/'+rID).update({ deck:d, turn:0, last:null, isResetting:false, votes:{}, holders:{J:'',Q:'',K:''} });
+                }
+            } else { modal.style.display='none'; document.getElementById('vote-btn').disabled = false; }
+            
+            document.getElementById('turn-txt').innerText = (tid===mid) ? "✨ ตาของคุณแล้ว!" : "รอคิวของ: " + (gState.players[tid]?.name || "...");
+            
+            const b = document.getElementById('deck-btn');
+            if(gState.last){
+                b.innerText=gState.last; b.classList.remove('back'); document.getElementById('rule-area').style.display="block";
+                const r=cardSet[gState.last]; let ds=r[1]; if(gState.last==='9') ds=`<b style="color:#fff">${miniGames[gState.turn % miniGames.length]}</b>`;
+                document.getElementById('rt').innerText=gState.last+": "+r[0]; document.getElementById('rd').innerHTML=ds;
+            } else { b.innerText="CO"; b.classList.add('back'); document.getElementById('rule-area').style.display="none"; }
+        }
+    </script>
+</body>
+</html>
